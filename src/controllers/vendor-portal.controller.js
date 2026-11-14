@@ -6,6 +6,7 @@ const chatRepository = require('../repositories/chat.repository');
 const notificationRepository = require('../repositories/notification.repository');
 const { sendSuccess } = require('../utils/response.helper');
 const { AppError } = require('../middlewares/error.middleware');
+const otpService = require('../services/otp.service');
 
 // Helper to normalize Indian mobile numbers
 const normalizeMobile = (mobile) => {
@@ -36,8 +37,10 @@ class VendorPortalController {
                 [cleanMobile, `%${cleanMobile}%`]
             );
 
-            // In development / testing, default OTP is 1234
-            const otp = '1234';
+            // MSG91 when configured; otherwise the demo code 1234 (returned only in demo mode)
+            const sent = await otpService.send(cleanMobile, otpService.clientIp(req));
+            const otp = sent.demo ? sent.otp : undefined;
+            const demo = sent.demo;
 
             if (rows.length > 0) {
                 const vendor = rows[0];
@@ -57,13 +60,15 @@ class VendorPortalController {
                         status: vendor.status,
                         services: vendor.services || []
                     },
-                    otp // sent for demonstration / development convenience
+                    otp, // demo mode only
+                    demo
                 });
             } else {
                 return sendSuccess(res, 'Vendor not currently enlisted. Please complete sign up.', {
                     exists: false,
                     mobile: cleanMobile,
-                    otp
+                    otp,
+                    demo
                 });
             }
         } catch (error) {
@@ -83,8 +88,8 @@ class VendorPortalController {
                 return next(new AppError('Valid mobile number required', 400));
             }
 
-            const otp = '1234';
-            sendSuccess(res, `Verification code sent to +91 ${cleanMobile}`, { otp });
+            const sent = await otpService.send(cleanMobile, otpService.clientIp(req));
+            sendSuccess(res, `Verification code sent to +91 ${cleanMobile}`, sent.demo ? { otp: sent.otp, demo: true } : { demo: false });
         } catch (error) {
             next(error);
         }
@@ -101,9 +106,10 @@ class VendorPortalController {
             if (!cleanMobile) {
                 return next(new AppError('Mobile number is required', 400));
             }
-            if (!otp || String(otp).trim() !== '1234') {
-                return next(new AppError('Invalid OTP code. Use test OTP: 1234', 400));
+            if (!otp) {
+                return next(new AppError('Please enter the 4-digit OTP', 400));
             }
+            await otpService.verify(cleanMobile, otp, { demoCodes: ['1234'] });
 
             // Find vendor
             const [rows] = await pool.execute(
@@ -168,8 +174,16 @@ class VendorPortalController {
                 return next(new AppError('A valid 10-digit mobile number is required', 400));
             }
 
-            if (otp && String(otp).trim() !== '1234') {
-                return next(new AppError('Invalid OTP. Use test OTP: 1234', 400));
+            // Live OTP: a new vendor must verify the code sent to their number. Demo: 1234 (or none, as before).
+            if (otpService.demoAllowed(cleanMobile)) {
+                if (otp && String(otp).trim() !== '1234') {
+                    return next(new AppError('Invalid OTP. Use test OTP: 1234', 400));
+                }
+            } else {
+                if (!otp) {
+                    return next(new AppError('Please enter the OTP sent to your mobile number', 400));
+                }
+                await otpService.verify(cleanMobile, otp);
             }
 
             // Check if vendor already exists

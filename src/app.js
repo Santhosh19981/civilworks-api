@@ -67,7 +67,13 @@ if (config.app.env === 'development') {
 }
 
 // Body parser, reading data from body into req.body
-app.use(express.json({ limit: '10kb' }));
+app.use(express.json({
+    limit: '10kb',
+    // Keep the exact bytes for Razorpay webhook signature checks
+    verify: (req, res, buf) => {
+        if (req.originalUrl && req.originalUrl.startsWith('/api/v1/payments/razorpay/webhook')) req.rawBody = buf;
+    }
+}));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 
 // Serve static files

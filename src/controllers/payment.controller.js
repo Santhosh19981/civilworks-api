@@ -41,6 +41,11 @@ class PaymentController {
             const { payment_id, status, gateway_response } = req.body;
             if (!payment_id || !status) return next(new AppError('Payment ID and status are required', 400));
 
+            // With Razorpay on, only a verified Razorpay payment can mark something paid
+            if (status === 'paid' && require('../services/razorpay.service').isLive()) {
+                return next(new AppError('Online payments are confirmed through Razorpay.', 400));
+            }
+
             const payment = await paymentRepository.findById(payment_id);
             if (!payment) return next(new AppError('Payment not found', 404));
 

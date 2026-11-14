@@ -1,4 +1,5 @@
 const authService = require('../services/auth.service');
+const otpService = require('../services/otp.service');
 const { sendSuccess } = require('../utils/response.helper');
 const { AppError } = require('../middlewares/error.middleware');
 
@@ -53,7 +54,7 @@ class AuthController {
                 return next(new AppError('Please provide a valid 10-digit mobile number', 400));
             }
 
-            const result = await authService.sendOtp(String(mobile).trim());
+            const result = await authService.sendOtp(String(mobile).trim(), otpService.clientIp(req));
 
             sendSuccess(res, 'OTP sent successfully', result);
         } catch (error) {

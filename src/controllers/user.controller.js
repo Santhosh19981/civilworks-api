@@ -72,6 +72,11 @@ class UserController {
             const userId = req.user.id;
             const { plan = 'annual_plus', payment_id, amount = 999 } = req.body;
 
+            // With Razorpay on, membership is activated only after a verified payment
+            if (require('../services/razorpay.service').isLive()) {
+                return next(new AppError('Please complete the payment to activate Plus Membership.', 402));
+            }
+
             const { pool } = require('../config/db.config');
             await pool.execute(
                 `UPDATE users 

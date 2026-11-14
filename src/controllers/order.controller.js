@@ -67,6 +67,8 @@ class OrderController {
                     [addressData.user_id, addressData.full_name, addressData.mobile, addressData.address_line_1, addressData.address_line_2, addressData.landmark, addressData.city, addressData.state, addressData.pincode, 0]
                 );
                 address_id = result.insertId;
+                // Exact site location pinned on the map (saved once migration 015 has run)
+                await require('../repositories/address.repository').saveCoordinates(address_id, address.latitude, address.longitude, connection);
             }
 
             let itemsToOrder = [];

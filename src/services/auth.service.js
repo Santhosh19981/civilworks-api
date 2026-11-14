@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const userRepository = require('../repositories/user.repository');
 const config = require('../config/app.config');
+const otpService = require('./otp.service');
 const { AppError } = require('../middlewares/error.middleware');
 
 class AuthService {
@@ -51,19 +52,28 @@ class AuthService {
     /**
      * Send Mobile OTP
      */
-    async sendOtp(mobile) {
+    async sendOtp(mobile, ip = null) {
         const cleanMobile = String(mobile).replace(/\D/g, '').slice(-10);
         if (cleanMobile.length !== 10) {
             throw new AppError('Please provide a valid 10-digit mobile number', 400);
         }
 
-        // In a live telecom environment, dispatch SMS via gateway here.
-        // For development/demo, return pre-configured 1234 OTP.
+        // MSG91 when configured; otherwise the demo code 1234
+        const sent = await otpService.send(cleanMobile, ip);
+        if (sent.demo) {
+            return {
+                mobile: cleanMobile,
+                otp: sent.otp,
+                demo: true,
+                expiresInSeconds: 300,
+                message: 'OTP sent to registered mobile number. Demo OTP is 1234.'
+            };
+        }
         return {
             mobile: cleanMobile,
-            otp: '1234',
-            expiresInSeconds: 300,
-            message: 'OTP sent to registered mobile number. Demo OTP is 1234.'
+            demo: false,
+            expiresInSeconds: (parseInt(process.env.MSG91_OTP_EXPIRY_MINUTES, 10) || 10) * 60,
+            message: `OTP sent to +91 ${cleanMobile}`
         };
     }
 
@@ -82,12 +92,8 @@ class AuthService {
             throw new AppError('Please enter a 4-digit verification OTP', 400);
         }
 
-        // Allow demo OTP "1234" or "0000", or any 4 digits in development
-        const isValidOtp = cleanOtp === '1234' || cleanOtp === '0000' || config.app.env === 'development';
-
-        if (!isValidOtp) {
-            throw new AppError('Invalid OTP. Please use demo code: 1234', 401);
-        }
+        // Live: checked with MSG91. Demo: "1234"/"0000", or any 4 digits in development
+        await otpService.verify(cleanMobile, cleanOtp, { demoAcceptsAny: config.app.env === 'development' });
 
         let user = await userRepository.findByMobile(cleanMobile);
 
@@ -140,7 +146,9 @@ class AuthService {
 
         let isMatch = false;
         const is4DigitOtp = password && String(password).length === 4 && /^\d{4}$/.test(String(password));
-        const isDemoOTP = password === '1234' || password === '0000' || is4DigitOtp;
+        // With real OTPs switched on, a 4-digit code is no longer accepted as a password here
+        const demoOtpAllowed = isEmail ? !otpService.isLive() : otpService.demoAllowed(mobileOrEmail);
+        const isDemoOTP = demoOtpAllowed && (password === '1234' || password === '0000' || is4DigitOtp);
 
         // Auto-register if user doesn't exist and uses OTP
         if (!user && isDemoOTP) {

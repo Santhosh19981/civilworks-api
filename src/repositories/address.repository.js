@@ -1,4 +1,5 @@
 const { pool } = require('../config/db.config');
+const { hasColumns, cleanCoordinates } = require('../utils/schema.helper');
 
 class AddressRepository {
     async findByUserId(userId) {
@@ -26,6 +27,7 @@ class AddressRepository {
             'INSERT INTO addresses (user_id, full_name, mobile, address_line_1, address_line_2, city, state, pincode, landmark, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [user_id, full_name, mobile, address_line_1, address_line_2, city, state, pincode, landmark, is_default ? 1 : 0]
         );
+        await this.saveCoordinates(result.insertId, addressData.latitude, addressData.longitude);
         return result.insertId;
     }
 
@@ -44,6 +46,12 @@ class AddressRepository {
             }
         }
 
+        const coords = cleanCoordinates(updateData.latitude, updateData.longitude);
+        if (coords && await hasColumns('addresses', ['latitude', 'longitude'])) {
+            fields.push('latitude = ?', 'longitude = ?');
+            values.push(coords.latitude, coords.longitude);
+        }
+
         if (fields.length === 0) return false;
         values.push(id, userId);
         const [result] = await pool.execute(
@@ -51,6 +59,15 @@ class AddressRepository {
             values
         );
         return result.affectedRows > 0;
+    }
+
+    /** Store the pinned map location (only once migration 015 has added the columns). */
+    async saveCoordinates(addressId, latitude, longitude, conn = pool) {
+        const coords = cleanCoordinates(latitude, longitude);
+        if (!addressId || !coords) return false;
+        if (!(await hasColumns('addresses', ['latitude', 'longitude']))) return false;
+        await conn.execute('UPDATE addresses SET latitude = ?, longitude = ? WHERE id = ?', [coords.latitude, coords.longitude, addressId]);
+        return true;
     }
 
     async delete(id, userId) {
