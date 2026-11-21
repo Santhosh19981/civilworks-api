@@ -5,6 +5,8 @@ const path = require('path');
 const envFile = process.env.NODE_ENV === 'qa' ? '.env.qa' : 
                 process.env.NODE_ENV === 'production' ? '.env.production' : '.env';
 
+// Secrets live in "<envFile>.local" (gitignored, kept only on the server); loaded first so they win.
+dotenv.config({ path: path.resolve(process.cwd(), `${envFile}.local`), quiet: true });
 dotenv.config({ path: path.resolve(process.cwd(), envFile) });
 
 const config = {
