@@ -6,7 +6,8 @@
  *   RAZORPAY_KEY_SECRET=...
  * Optional:
  *   RAZORPAY_WEBHOOK_SECRET=...   (Razorpay Dashboard > Webhooks; confirms payments even if the customer closes the app)
- *   PLUS_MEMBERSHIP_PRICE=999     (rupees)
+ *
+ * The Plus Membership price comes from the membership_plan table (Admin > Membership Pricing).
  *
  * Without the keys the existing demo flows keep working.
  */
@@ -22,9 +23,9 @@ class RazorpayService {
         return process.env.RAZORPAY_KEY_ID || null;
     }
 
-    membershipPrice() {
-        const p = Number(process.env.PLUS_MEMBERSHIP_PRICE);
-        return Number.isFinite(p) && p > 0 ? p : 999;
+    /** Current Plus Membership plan (price in rupees, duration_months, display texts). */
+    membershipPlan() {
+        return require('../repositories/membership-plan.repository').get();
     }
 
     /** Rupees to paise, without floating point surprises. */

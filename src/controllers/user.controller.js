@@ -70,22 +70,26 @@ class UserController {
     upgradeMembership = async (req, res, next) => {
         try {
             const userId = req.user.id;
-            const { plan = 'annual_plus', payment_id, amount = 999 } = req.body;
+            const { plan = 'annual_plus', payment_id } = req.body;
 
             // With Razorpay on, membership is activated only after a verified payment
-            if (require('../services/razorpay.service').isLive()) {
+            const razorpayService = require('../services/razorpay.service');
+            if (razorpayService.isLive()) {
                 return next(new AppError('Please complete the payment to activate Plus Membership.', 402));
             }
 
+            // Demo mode: same price and duration as Admin > Membership Pricing
+            const planConfig = await razorpayService.membershipPlan();
+            const amount = planConfig.price;
             const { pool } = require('../config/db.config');
             await pool.execute(
-                `UPDATE users 
+                `UPDATE users
                  SET is_plus_member = 1,
                      plus_membership_plan = ?,
-                     plus_membership_expiry = DATE_ADD(NOW(), INTERVAL 1 YEAR),
+                     plus_membership_expiry = DATE_ADD(NOW(), INTERVAL ? MONTH),
                      updated_at = NOW()
                  WHERE id = ?`,
-                [plan, userId]
+                [plan, planConfig.duration_months, userId]
             );
 
             const user = await userRepository.findById(userId);
