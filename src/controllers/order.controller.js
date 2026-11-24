@@ -789,7 +789,8 @@ class OrderController {
             const limit = parseInt(req.query.limit) || 10;
             const filters = {
                 status: req.query.status,
-                search: req.query.search
+                search: req.query.search,
+                user_id: req.query.user_id
             };
 
             const result = await orderRepository.findAll(filters, page, limit);

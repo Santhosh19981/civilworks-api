@@ -8,9 +8,9 @@ class UserController {
      */
     getAll = async (req, res, next) => {
         try {
-            const { page, limit, role, search } = req.query;
+            const { page, limit, role, search, membership } = req.query;
             const targetRole = role || (req.baseUrl.includes('customers') ? 'customer' : undefined);
-            const filters = { role: targetRole, search };
+            const filters = { role: targetRole, search, membership };
             
             const result = await userRepository.findAll(Number(page) || 1, Number(limit) || 10, filters);
             

@@ -13,7 +13,8 @@ class DashboardController {
                 categoryDist, 
                 performanceVelocity,
                 revenueVelocity,
-                bestSellers
+                bestSellers,
+                membership
             ] = await Promise.all([
                 dashboardRepository.getStats(),
                 dashboardRepository.getRecentOrders(5),
@@ -22,7 +23,8 @@ class DashboardController {
                 dashboardRepository.getCategoryDistribution(),
                 dashboardRepository.getMonthlyOrderDistribution(),
                 dashboardRepository.getMonthlyRevenueDistribution(),
-                dashboardRepository.getBestSellers(5)
+                dashboardRepository.getBestSellers(5),
+                dashboardRepository.getMembershipSummary(5)
             ]);
 
             sendSuccess(res, 'Dashboard stats retrieved', { 
@@ -33,7 +35,8 @@ class DashboardController {
                 categoryDistribution: categoryDist,
                 performanceVelocity: performanceVelocity,
                 revenueVelocity: revenueVelocity,
-                bestSellers: bestSellers
+                bestSellers: bestSellers,
+                membership
             });
         } catch (error) {
             next(error);

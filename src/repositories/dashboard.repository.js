@@ -93,6 +93,36 @@ class DashboardRepository {
         return rows;
     }
 
+    /** Plus Membership overview for the admin dashboard. */
+    async getMembershipSummary(recentLimit = 5) {
+        const [[counts]] = await pool.query(`
+            SELECT
+                SUM(is_plus_member = 1 AND (plus_membership_expiry IS NULL OR plus_membership_expiry > NOW())) AS activeMembers,
+                SUM(plus_membership_expiry IS NOT NULL AND plus_membership_expiry <= NOW()) AS expiredMembers,
+                SUM(is_plus_member = 1 AND plus_membership_expiry > NOW() AND plus_membership_expiry <= DATE_ADD(NOW(), INTERVAL 7 DAY)) AS expiringSoon
+            FROM users`);
+        const [[money]] = await pool.query(`
+            SELECT COUNT(*) AS paymentsCount, IFNULL(SUM(amount), 0) AS revenue,
+                   IFNULL(SUM(CASE WHEN created_at >= DATE_FORMAT(NOW(), '%Y-%m-01') THEN amount END), 0) AS revenueThisMonth
+            FROM payments WHERE reference_type = 'membership' AND status = 'paid'`);
+        const [recent] = await pool.query(`
+            SELECT p.id, p.transaction_id, p.amount, p.payment_method, p.created_at,
+                   u.id AS user_id, u.name AS user_name, u.mobile AS user_mobile, u.plus_membership_expiry
+            FROM payments p LEFT JOIN users u ON u.id = p.user_id
+            WHERE p.reference_type = 'membership' AND p.status = 'paid'
+            ORDER BY p.created_at DESC, p.id DESC LIMIT ?`, [Number(recentLimit) || 5]);
+
+        return {
+            activeMembers: Number(counts.activeMembers || 0),
+            expiredMembers: Number(counts.expiredMembers || 0),
+            expiringSoon: Number(counts.expiringSoon || 0),
+            paymentsCount: Number(money.paymentsCount || 0),
+            revenue: parseFloat(money.revenue || 0),
+            revenueThisMonth: parseFloat(money.revenueThisMonth || 0),
+            recent
+        };
+    }
+
     async getPaymentIntelligence() {
         const queries = {
             liquidity: "SELECT SUM(amount) as total FROM payments WHERE status = 'paid'",
