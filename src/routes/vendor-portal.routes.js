@@ -9,7 +9,8 @@ const router = express.Router();
 router.post('/check-mobile', vendorPortalController.checkMobile);
 router.post('/send-otp', vendorPortalController.sendOtp);
 router.post('/verify-otp', vendorPortalController.verifyOtp);
-router.post('/login', vendorPortalController.loginByMobile);
+// Same as /verify-otp: logging in always needs the OTP (the old mobile-only login issued a token without one)
+router.post('/login', vendorPortalController.verifyOtp);
 router.post('/signup', vendorPortalController.signup);
 router.get('/subcategories', vendorPortalController.getServiceSubcategories);
 router.post('/upload', upload.single('image'), vendorPortalController.uploadPhoto);
