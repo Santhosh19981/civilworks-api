@@ -20,7 +20,11 @@ class VendorRepository {
             params.push(filters.status);
         }
 
-        if (filters.search) {
+        if (filters.search && filters.searchNameOnly) {
+            // Public search: name only, so contact details can't be probed via search
+            conditions.push(`v.name LIKE ?`);
+            params.push(`%${filters.search}%`);
+        } else if (filters.search) {
             conditions.push(`(v.name LIKE ? OR v.mobile LIKE ? OR v.email LIKE ?)`);
             params.push(`%${filters.search}%`, `%${filters.search}%`, `%${filters.search}%`);
         }

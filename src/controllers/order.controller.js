@@ -120,8 +120,10 @@ class OrderController {
                 const qty = quantity || 1;
                 subtotal = price * duration * qty;
 
+                // order_items.product_id references products, so rentals go in rental_id
                 itemsToOrder.push({
-                    product_id: item_id,
+                    product_id: null,
+                    rental_id: item_id,
                     quantity: qty,
                     price: price,
                     unit_name: unit_name || 'Days',

@@ -4,9 +4,70 @@ const { AppError } = require('../middlewares/error.middleware');
 
 class VendorController {
     /**
-     * Get All Vendors (supports ?subcategory_id=... &status=...)
+     * Public view of a vendor: only non-sensitive fields.
+     * Contact details (mobile, email) and internal fields are never exposed publicly.
+     */
+    toPublicVendor = (vendor) => ({
+        id: vendor.id,
+        name: vendor.name,
+        image: vendor.image,
+        services: (vendor.services || []).map(s => ({
+            id: s.id,
+            name: s.name,
+            category_id: s.category_id,
+            category_name: s.category_name
+        }))
+    });
+
+    /**
+     * Get All Vendors - PUBLIC (supports ?subcategory_id=... &search=... by name)
+     * Always returns only active vendors with public fields.
      */
     getAll = async (req, res, next) => {
+        if (req.isVendorAdmin) {
+            return this.getAllAdmin(req, res, next);
+        }
+        try {
+            const page = Math.max(parseInt(req.query.page) || 1, 1);
+            const limit = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), 50);
+            const filters = { status: 'active', searchNameOnly: true };
+
+            if (req.query.subcategory_id) {
+                filters.subcategory_id = req.query.subcategory_id;
+            }
+            if (req.query.search) {
+                filters.search = req.query.search;
+            }
+
+            const result = await vendorRepository.findAll(page, limit, filters);
+            sendSuccess(res, 'Vendors retrieved successfully', result.data.map(this.toPublicVendor), 200, result.pagination);
+        } catch (error) {
+            next(error);
+        }
+    };
+
+    /**
+     * Get Vendor By ID - PUBLIC (active vendors only, public fields)
+     */
+    getById = async (req, res, next) => {
+        if (req.isVendorAdmin) {
+            return this.getByIdAdmin(req, res, next);
+        }
+        try {
+            const vendor = await vendorRepository.findById(req.params.id);
+            if (!vendor || vendor.status !== 'active') {
+                return next(new AppError('Vendor not found', 404));
+            }
+            sendSuccess(res, 'Vendor retrieved successfully', this.toPublicVendor(vendor));
+        } catch (error) {
+            next(error);
+        }
+    };
+
+    /**
+     * Get All Vendors - ADMIN (full details, supports ?subcategory_id=... &status=... &search=...)
+     */
+    getAllAdmin = async (req, res, next) => {
         try {
             const page = parseInt(req.query.page) || 1;
             const limit = parseInt(req.query.limit) || 20;
@@ -17,8 +78,6 @@ class VendorController {
             }
             if (req.query.status) {
                 filters.status = req.query.status;
-            } else if (!req.baseUrl.includes('admin') && !req.query.all) {
-                filters.status = 'active';
             }
             if (req.query.search) {
                 filters.search = req.query.search;
@@ -32,9 +91,9 @@ class VendorController {
     };
 
     /**
-     * Get Vendor By ID
+     * Get Vendor By ID - ADMIN (full details)
      */
-    getById = async (req, res, next) => {
+    getByIdAdmin = async (req, res, next) => {
         try {
             const vendor = await vendorRepository.findById(req.params.id);
             if (!vendor) {
