@@ -14,7 +14,10 @@ const pool = mysql.createPool({
     enableKeepAlive: true,
     keepAliveInitialDelay: 10000,
     maxIdle: 10,
-    idleTimeout: 60000
+    idleTimeout: 60000,
+    // The database clock is UTC. Without this, an API running on an IST machine (local development)
+    // read every stored time as IST and showed it 5.5 hours early. On the UTC server nothing changes.
+    timezone: 'Z'
 });
 
 // Wrap execute and query with 1-time automatic retry on ECONNRESET / disconnection
