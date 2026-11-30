@@ -69,19 +69,11 @@ class OtpService {
         }
 
         this.checkRate(m, ip);
-        const isRetry = this.recentlySent(m);
         const expiry = parseInt(process.env.MSG91_OTP_EXPIRY_MINUTES, 10) || 10;
-        const res = isRetry
-            ? await this.msg91('GET', `/api/v5/otp/retry?retrytype=text&mobile=91${m}`)
-            : await this.msg91('POST', `/api/v5/otp?template_id=${encodeURIComponent(process.env.MSG91_OTP_TEMPLATE_ID)}&mobile=91${m}&otp_length=4&otp_expiry=${expiry}`, {});
-
-        // A retry with no active OTP: send a fresh one instead
-        if (isRetry && res.type !== 'success') {
-            const fresh = await this.msg91('POST', `/api/v5/otp?template_id=${encodeURIComponent(process.env.MSG91_OTP_TEMPLATE_ID)}&mobile=91${m}&otp_length=4&otp_expiry=${expiry}`, {});
-            if (fresh.type !== 'success') throw this.providerError(fresh);
-        } else if (res.type !== 'success') {
-            throw this.providerError(res);
-        }
+        // Always a fresh OTP (also on "Resend"): MSG91's retry endpoint re-sends the original message,
+        // so a first send that failed at the operator would fail again the same way.
+        const res = await this.msg91('POST', `/api/v5/otp?template_id=${encodeURIComponent(process.env.MSG91_OTP_TEMPLATE_ID)}&mobile=91${m}&otp_length=4&otp_expiry=${expiry}`, {});
+        if (res.type !== 'success') throw this.providerError(res);
 
         this.record(m, ip);
         this.attempts.delete(m);
@@ -123,9 +115,6 @@ class OtpService {
         return (list || []).filter(t => now - t < windowMs);
     }
 
-    recentlySent(m) {
-        return this.prune(this.sends.get(m), 10 * 60 * 1000).length > 0;
-    }
 
     checkRate(m, ip) {
         const now = Date.now();
@@ -158,7 +147,9 @@ class OtpService {
         return new Promise((resolve) => {
             const payload = body ? JSON.stringify(body) : null;
             const req = https.request({
-                host: MSG91_HOST, path, method, timeout: 10000,
+                // IPv4 only: the MSG91 Authkey whitelists the server's IPv4 address, and over IPv6
+                // MSG91 rejects the request with error 418 (IP not whitelisted).
+                host: MSG91_HOST, path, method, timeout: 10000, family: 4,
                 headers: {
                     authkey: process.env.MSG91_AUTH_KEY,
                     accept: 'application/json',

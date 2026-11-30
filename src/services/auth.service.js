@@ -146,6 +146,12 @@ class AuthService {
 
         let isMatch = false;
         const is4DigitOtp = password && String(password).length === 4 && /^\d{4}$/.test(String(password));
+
+        // Real OTPs on: a 4-digit code is never a valid password for a mobile login. Accounts created
+        // in demo mode have "1234" stored as their password, which would otherwise bypass the SMS OTP.
+        if (!isEmail && is4DigitOtp && !otpService.demoAllowed(mobileOrEmail)) {
+            throw new AppError('Please log in with the OTP sent to your mobile number.', 401);
+        }
         // With real OTPs switched on, a 4-digit code is no longer accepted as a password here
         const demoOtpAllowed = isEmail ? !otpService.isLive() : otpService.demoAllowed(mobileOrEmail);
         const isDemoOTP = demoOtpAllowed && (password === '1234' || password === '0000' || is4DigitOtp);

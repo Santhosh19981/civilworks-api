@@ -125,6 +125,11 @@ class OrderRepository {
             params.push(`%${filters.search}%`, `%${filters.search}%`);
         }
 
+        if (filters.user_id) {
+            conditions.push('o.user_id = ?');
+            params.push(String(parseInt(filters.user_id) || 0));
+        }
+
         if (conditions.length > 0) {
             const conditionStr = ' WHERE ' + conditions.join(' AND ');
             query += conditionStr;

@@ -119,6 +119,15 @@ class UserRepository {
             params.push(searchTerm, searchTerm, searchTerm);
         }
 
+        // Plus Membership filter (admin customers list)
+        if (filters.membership === 'active') {
+            conditions.push('u.is_plus_member = 1 AND (u.plus_membership_expiry IS NULL OR u.plus_membership_expiry > NOW())');
+        } else if (filters.membership === 'expired') {
+            conditions.push('u.plus_membership_expiry IS NOT NULL AND u.plus_membership_expiry <= NOW()');
+        } else if (filters.membership === 'none') {
+            conditions.push('(u.is_plus_member IS NULL OR u.is_plus_member = 0) AND u.plus_membership_expiry IS NULL');
+        }
+
         const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
         // Get total count
@@ -134,8 +143,12 @@ class UserRepository {
                     u.designation, u.organization, u.site_location, u.safety_clearance, u.created_at,
                     r.name as role,
              (SELECT COUNT(*) FROM orders WHERE user_id = u.id) as totalOrders,
-             (SELECT IFNULL(SUM(total_amount), 0) FROM orders WHERE user_id = u.id) as totalSpent
-             FROM users u 
+             (SELECT IFNULL(SUM(total_amount), 0) FROM orders WHERE user_id = u.id) as totalSpent,
+                    u.is_plus_member, u.plus_membership_plan, u.plus_membership_expiry,
+             (u.is_plus_member = 1 AND (u.plus_membership_expiry IS NULL OR u.plus_membership_expiry > NOW())) as membershipActive,
+             (SELECT IFNULL(SUM(amount), 0) FROM payments WHERE user_id = u.id AND reference_type = 'membership' AND status = 'paid') as membershipPaid,
+             (SELECT MAX(created_at) FROM payments WHERE user_id = u.id AND reference_type = 'membership' AND status = 'paid') as membershipLastPaidAt
+             FROM users u
              LEFT JOIN roles r ON u.role_id = r.id 
              ${whereClause} 
              ORDER BY u.id DESC

@@ -17,12 +17,17 @@ const processed = new Set(); // Razorpay payment ids already applied (this proce
 
 class RazorpayController {
     /** Public: is online payment available, and the publishable key id. */
-    getConfig = (req, res) => {
-        sendSuccess(res, 'Payment configuration', {
-            enabled: razorpay.isLive(),
-            keyId: razorpay.isLive() ? razorpay.keyId() : null,
-            membershipPrice: razorpay.membershipPrice()
-        });
+    getConfig = async (req, res, next) => {
+        try {
+            const plan = await razorpay.membershipPlan();
+            sendSuccess(res, 'Payment configuration', {
+                enabled: razorpay.isLive(),
+                keyId: razorpay.isLive() ? razorpay.keyId() : null,
+                membershipPrice: plan.price
+            });
+        } catch (error) {
+            next(error);
+        }
     };
 
     /** Customer: create a Razorpay order for { purpose: 'membership' } or { purpose: 'order', order_id }. */
@@ -34,10 +39,13 @@ class RazorpayController {
 
             let amountRupees, receipt, notes, description;
             if (purpose === 'membership') {
-                amountRupees = razorpay.membershipPrice();
+                // Price and duration from Admin > Membership Pricing; stored on the order so a later
+                // price change never affects a payment that is already in progress.
+                const plan = await razorpay.membershipPlan();
+                amountRupees = plan.price;
                 receipt = `plus_${user.id}_${Date.now()}`;
-                notes = { purpose: 'membership', user_id: String(user.id), plan: 'annual_plus' };
-                description = 'InfraMart Plus Membership (1 year)';
+                notes = { purpose: 'membership', user_id: String(user.id), plan: 'annual_plus', duration_months: String(plan.duration_months) };
+                description = `${plan.card.name || 'InfraMart Plus Membership'} (${plan.duration_months} months)`.slice(0, 255);
             } else if (purpose === 'order') {
                 const order = await orderRepository.findById(req.body.order_id);
                 if (!order || Number(order.user_id) !== Number(user.id)) return next(new AppError('Order not found', 404));
@@ -139,12 +147,14 @@ class RazorpayController {
 
         if (notes.purpose === 'membership') {
             if (!already) {
+                // Duration paid for (older orders without it were 12 months)
+                const months = Math.min(60, Math.max(1, parseInt(notes.duration_months, 10) || 12));
                 await pool.execute(
                     `UPDATE users SET is_plus_member = 1, plus_membership_plan = ?,
-                         plus_membership_expiry = DATE_ADD(GREATEST(NOW(), COALESCE(plus_membership_expiry, NOW())), INTERVAL 1 YEAR),
+                         plus_membership_expiry = DATE_ADD(GREATEST(NOW(), COALESCE(plus_membership_expiry, NOW())), INTERVAL ? MONTH),
                          updated_at = NOW()
                      WHERE id = ?`,
-                    [notes.plan || 'annual_plus', notes.user_id]
+                    [notes.plan || 'annual_plus', months, notes.user_id]
                 );
                 await this.record('membership', notes.user_id, notes.user_id, payment, gateway);
                 processed.add(payment.id);
