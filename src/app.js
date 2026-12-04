@@ -112,6 +112,7 @@ app.use('/api/v1/notifications', require('./routes/notification.routes'));
 app.use('/api/notifications', require('./routes/notification.routes'));
 app.use('/api/v1/sop', require('./routes/sop.routes'));
 app.use('/api/sop', require('./routes/sop.routes'));
+app.use('/api/v1/admin', require('./routes/admin-tools.routes'));
 app.use('/api/v1', require('./routes/common.routes'));
 app.use('/api/v1', healthRoutes);
 
